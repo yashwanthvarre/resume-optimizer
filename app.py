@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import socket
+import tempfile
 import threading
 import webbrowser
 import zipfile
@@ -530,7 +531,15 @@ def _save_as(kind: str, docx_path: Path, pdf_path: Path, want_pdf: bool, want_do
              build, label: str) -> tuple[list[Path], str, int]:
     """Build the .docx, convert it to PDF when asked, keep the .docx only when asked.
     Returns (files, notice, pdf_pages). A failed conversion falls back to the .docx."""
-    work = docx_path if want_docx else config.CONFIG_DIR / "tmp" / docx_path.name
+    # A private scratch folder per export: two exports with the same file name (e.g. two tabs tailoring for
+    # the same job) must not share, and delete, each other's working copy.
+    scratch = None
+    if want_docx:
+        work = docx_path
+    else:
+        (config.CONFIG_DIR / "tmp").mkdir(parents=True, exist_ok=True)
+        scratch = Path(tempfile.mkdtemp(dir=config.CONFIG_DIR / "tmp"))
+        work = scratch / docx_path.name
     work.parent.mkdir(parents=True, exist_ok=True)
     emit(f"{kind}_docx", "running", label)
     build(work)
@@ -548,8 +557,8 @@ def _save_as(kind: str, docx_path: Path, pdf_path: Path, want_pdf: bool, want_do
         emit(f"{kind}_pdf", "error", str(e))
         return [docx_path], f"{e} Saved {docx_path.name} instead.", 0
     finally:
-        if work != docx_path:
-            work.unlink(missing_ok=True)
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
     pages = pdf_export.page_count(pdf_path)
     emit(f"{kind}_pdf", "done", f"Saved {pdf_path.name}" + (f" · {pages} pages" if pages > 1 else ""),
          detail=[str(pdf_path)])

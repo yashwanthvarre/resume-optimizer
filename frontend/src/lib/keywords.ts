@@ -58,7 +58,12 @@ const COMMON_WORDS = new Set(`access ant backbone bootstrap chef consul dart ela
 const english = (found: string) => /^[a-z]+$/.test(found) && (found.length === 1 || COMMON_WORDS.has(found));
 
 // a keyword match is all group "k" (the boundary before it is a lookbehind)
-const spansOf = (re: RegExp, text: string): [number, number][] => [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+// matchAll starts from re.lastIndex, which hasExact/hasLoose leave set on these shared global regexes; reset it so a
+// coverage check can't make the next highlight pass skip matches
+const spansOf = (re: RegExp, text: string): [number, number][] => {
+  re.lastIndex = 0;
+  return [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+};
 
 export interface Loose { start: number; end: number; found: string; pl: string; form: string }
 
@@ -118,9 +123,12 @@ export function coverage(text: string, kws: Kw[]) {
 /** Keywords the text has only in another spelling, with the text's spellings ("java" for "Java"). */
 export function misspelled(text: string, kws: Kw[]) {
   const out = new Map<string, string[]>();
+  // text already spelled exactly like some keyword is never a misspelling of another ("js" in "Node.js" isn't JS)
+  const exact = kwSpans(text, kws.map((k) => k.exact));
   for (const k of kws) {
     if (hasExact(k, text)) continue;
-    const found = [...new Set(looseOnly(text, k.term, k.variants).map((x) => x.found))];
+    const hits = looseOnly(text, k.term, k.variants).filter((x) => !exact.some(([a, b]) => a <= x.start && x.end <= b));
+    const found = [...new Set(hits.map((x) => x.found))];
     if (found.length) out.set(k.term, found);
   }
   return out;

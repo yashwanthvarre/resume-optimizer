@@ -609,6 +609,10 @@ def fix_spelling(text: str, keywords: list[dict]) -> tuple[str, list[tuple[str, 
     exact term, leaving the rest alone. Plain code, so it's always exact. Returns (new text, [(found, term)])."""
     from .resume_io import kw_base, loose_only
     hits: list[tuple[int, int, str, str, str]] = []
+    # Text already spelled exactly like some JD keyword is never rewritten: without this, the "JS" variant of
+    # JavaScript would turn a correct "Node.js" into "Node.JavaScript".
+    from .resume_io import keyword_spans
+    exact = keyword_spans(text, [k["term"] for k in keywords])
     for k in keywords:
         term = k["term"]
         for m, form in loose_only(text, term, k.get("variants") or []):
@@ -617,6 +621,8 @@ def fix_spelling(text: str, keywords: list[dict]) -> tuple[str, list[tuple[str, 
             new = kw_base(term) + pl if form == term or pl else term
             if text[a].isupper() and new[:1].islower():
                 new = new[0].upper() + new[1:]  # the start of a sentence stays capitalised
+            if any(x <= a and b <= y and (x, y) != (a, b) for x, y in exact):
+                continue
             if new != m["k"] and not any(x < b and a < y for x, y, *_ in hits):
                 hits.append((a, b, new, m["k"], term))
     for a, b, new, *_ in sorted(hits, reverse=True):

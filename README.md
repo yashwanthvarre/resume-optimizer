@@ -1,5 +1,22 @@
 # Resume Optimizer
 
+[![CI](https://github.com/yashwanthvarre/resume-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/yashwanthvarre/resume-optimizer/actions/workflows/ci.yml)
+
+A local web app that tailors a resume to a specific job posting with Claude, while keeping the candidate in control: every AI edit is proposed, explained and individually accepted, and guardrails in code reject or flag anything the model invents.
+
+**Stack:** Python · FastAPI · Server-Sent Events · python-docx · LibreOffice (PDF) · React 19 · TypeScript · Vite · Zustand · TanStack Query · Tailwind · Anthropic API / Claude Code CLI
+**Tests:** 77 pytest unit tests + 18 integration scripts (backend), 30 Vitest tests (frontend), all run in CI.
+
+## Engineering highlights
+
+- **Format-preserving `.docx` editing.** Each edit is applied as a word-level diff, rewriting only the changed words, so unchanged words keep their exact formatting (bold company names, italic tools, hyperlinks, tab-aligned dates). A fuzz test applies random edits to multi-run paragraphs and checks the result is exactly the new text.
+- **Guardrails on model output.** Edits that target missing paragraphs, duplicate an edit, or change nothing are dropped. New numbers that aren't in the resume are flagged ("Adds a number not in your resume — verify it's true"), and so are edits that are much longer than the original.
+- **Keyword matching shared across Python and TypeScript.** The same exact and loose matchers (plurals, `Node.js` / `nodejs`, `k8s` / `Kubernetes`, URL and email exclusion) run on the server and in the UI, so the keyword count on screen matches the downloaded file.
+- **ATS-safe output.** Tagged PDF with embedded fonts and real selectable text. A test extracts the PDF text and checks it matches the preview word for word.
+- **Long-running work as cancellable jobs** streamed to the UI over Server-Sent Events.
+
+## Using the app
+
 Load your resume, pick one of the fresh jobs Claude finds for it (or paste your own job link), and get a tailored `.docx`. You approve every change first.
 
 1. **Resume:** drop the file in, or type or paste its path on the computer you're using, or click **Browse…** to use your system's file picker. `.docx`, `.pdf` and `.txt` are supported.
@@ -174,7 +191,17 @@ frontend/           web UI (React + TypeScript + Vite; see Developing the UI)
 tests/              offline tests; tests/mock_server.py runs the UI with canned AI output
 ```
 
-Run the tests with `python tests/test_e2e.py && python tests/test_keyword_spelling.py && python tests/test_jobs_cover.py && python tests/test_justify.py && python tests/test_parse_layout.py && python tests/test_typography.py && python tests/test_pdf.py && python tests/test_file_names.py && python tests/test_jd_fetch.py && python tests/test_fuzz_docx_edit.py && python tests/test_claude_code.py && python tests/test_web_search.py`. `python tests/test_autofetch_ui.py` and `python tests/test_find_jobs_ui.py` drive the built UI in a real browser against the mock server (build it first); they need Playwright and skip without it. They read app state through `window.__ro.state()`. With `tests/mock_server.py`, links on a `.test` host (e.g. `https://jobs.example.test/1`) return a canned posting.
+### Tests
+
+```bash
+./scripts/run_tests.sh          # backend: pytest unit tests + every integration script
+cd frontend && npm test         # frontend: Vitest
+```
+
+- `tests/unit/`: pytest unit tests for parsing, file naming, keyword matching, the edit and cover-letter guardrails, job-search filtering, JD extraction and path handling.
+- `tests/test_*.py`: integration scripts that drive the FastAPI app with canned AI responses (no API key needed). Each runs in its own process because it patches module globals at import time.
+- `frontend/src/lib/__tests__/`: Vitest tests for the word diff and the keyword matcher.
+- `python tests/test_autofetch_ui.py` and `python tests/test_find_jobs_ui.py` drive the built UI in a real browser against the mock server (build it first). They need Playwright and skip without it. They read app state through `window.__ro.state()`. With `tests/mock_server.py`, links on a `.test` host (e.g. `https://jobs.example.test/1`) return a canned posting.
 
 `python tests/mock_server.py` runs the UI with canned AI output. Set `MOCK_DELAY=3` to slow the fake AI calls down so the progress UI is easier to watch.
 
